@@ -8,12 +8,20 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "1.0.2.0",
+        "changelog": "## ⚙️ Improvements\n\n- **Visible overlapping lines:** Closely spaced colors keep strength, quality, and symbol lines visible when their readings match, including when all three reach 100%. The visual spacing does not change the reported readings.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/aober420/HDHomeRun-Signal-Monitor/releases/download/v1.0.2/HDHomeRunSignalMonitor_1.0.2.0.zip",
+        "checksum": "8468371207e0fcbbfa213b56cce7b6a5",
+        "timestamp": "2026-11-28T01:07:32.0902087+00:00"
+      },
+      {
         "version": "1.0.1.0",
         "changelog": "## ✨ New Features\n\n- **Channel-scan status:** See scan progress and the number of channels found while an HDHomeRun channel scan is running.\n- **Tuned frequency:** Show the tuner's current frequency when it has not reported a channel number.\n\n## 🐛 Bug Fixes\n\n- **Hidden scan readings:** Resolved an issue where signal readings during channel scans were incorrectly hidden as idle.\n- **Scan warnings:** Avoid showing antenna-adjustment warnings while a scan is testing frequencies without a selected channel.\n\n## ⚙️ Improvements\n\n- **Missing measurements:** Clearly distinguish idle tuners from scans where the device is not supplying reception measurements. Older devices without scan-status support continue to show their available tuner readings.",
         "targetAbi": "12.2.0.0",
         "sourceUrl": "https://github.com/aober420/HDHomeRun-Signal-Monitor/releases/download/v1.0.1/HDHomeRunSignalMonitor_1.0.1.0.zip",
         "checksum": "cc2e453abc47e473ffab42ccf6b7f9db",
-        "timestamp": "2026-11-06T16:12:49.2666907+00:00"
+        "timestamp": "2026-11-06T10:12:49.2666907-06:00"
       },
       {
         "version": "1.0.0.0",
