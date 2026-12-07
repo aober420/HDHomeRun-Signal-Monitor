@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "1.0.3.0",
+        "changelog": "## ✨ New Features\n\n- **Tuner details:** See frequency, program number, modulation lock, and streaming rate together below the channel name.\n\n## ⚙️ Improvements\n\n- **Signal graph:** A taller graph, percentage labels, and a clearer color legend make the three readings easier to follow.\n\n## 🐛 Bug Fixes\n\n- **Streaming Rate:** The monitor now uses the reading shown on the HDHomeRun tuner’s status page. This resolves misleading low readings when the tuner’s JSON counter resets.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/aober420/HDHomeRun-Signal-Monitor/releases/download/v1.0.3/HDHomeRunSignalMonitor_1.0.3.0.zip",
+        "checksum": "17f755ae23e89a6bf37d0b0fe4691852",
+        "timestamp": "2026-12-07T16:30:43Z"
+      },
+      {
         "version": "1.0.2.0",
         "changelog": "## ⚙️ Improvements\n\n- **Visible overlapping lines:** Closely spaced colors keep strength, quality, and symbol lines visible when their readings match, including when all three reach 100%. The visual spacing does not change the reported readings.",
         "targetAbi": "12.2.0.0",
