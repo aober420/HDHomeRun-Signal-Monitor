@@ -1,6 +1,27 @@
 <div id="freeGuidePage" data-role="page" class="page type-interior pluginConfigurationPage">
 <style>
-#freeGuidePage .signal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:16px 0}#freeGuidePage .signal-card{padding:18px;border-radius:10px;background:rgba(128,128,128,.12)}#freeGuidePage .signal-card h3{margin:0 0 8px}#freeGuidePage .signal-muted{opacity:.75}#freeGuidePage .signal-warning{color:#ffc66d}#freeGuidePage .signal-row{display:flex;justify-content:space-between;margin-top:12px}#freeGuidePage progress{display:block;width:100%;height:9px;accent-color:#00a4dc}#freeGuidePage canvas{width:100%;height:100px;margin-top:16px}#freeGuidePage .signal-legend{font-size:.85em;display:flex;gap:12px;flex-wrap:wrap}
+#freeGuidePage .signal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:16px 0}
+#freeGuidePage .signal-card{min-width:0;padding:18px;border-radius:10px;background:rgba(128,128,128,.12)}
+#freeGuidePage .signal-card h3{margin:0 0 8px}
+#freeGuidePage .signal-muted{opacity:.75}
+#freeGuidePage .signal-channel{font-size:1.25em;font-weight:700;margin:0 0 12px}
+#freeGuidePage .signal-warning{color:#ffc66d}
+#freeGuidePage .signal-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.25em),1fr));gap:12px;margin:0 0 16px;padding:12px;border-radius:8px;background:rgba(0,0,0,.18)}
+#freeGuidePage .signal-details dt{font-size:.85em;opacity:.8}
+#freeGuidePage .signal-details dd{margin:4px 0 0;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#freeGuidePage .signal-row{display:flex;justify-content:space-between;margin-top:12px}
+#freeGuidePage progress{display:block;width:100%;height:9px}
+#freeGuidePage .signal-chart{margin-top:16px;padding:12px;border-radius:8px;background:rgba(0,0,0,.18)}
+#freeGuidePage .signal-plot{display:grid;grid-template-columns:3em minmax(0,1fr);height:clamp(8.75rem,17vw,10.5rem)}
+#freeGuidePage .signal-axis{position:relative;font-size:.9em;opacity:.8;font-variant-numeric:tabular-nums}
+#freeGuidePage .signal-axis span{position:absolute;transform:translateY(-50%)}
+#freeGuidePage .signal-axis span:nth-child(1){top:7.14%}
+#freeGuidePage .signal-axis span:nth-child(2){top:50%}
+#freeGuidePage .signal-axis span:nth-child(3){top:92.86%}
+#freeGuidePage .signal-plot canvas{width:100%;height:100%}
+#freeGuidePage .signal-legend{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;border-top:1px solid rgba(160,160,160,.25);padding-top:9px;font-size:.95em;font-weight:600}
+#freeGuidePage .signal-legend span{display:inline-flex;align-items:center;gap:8px}
+#freeGuidePage .signal-legend i{width:24px;height:3px;border-radius:2px;flex:none}
 </style>
 <div data-role="content"><div class="content-primary">
 <h2>HDHomeRun Signal Monitor</h2>
@@ -14,6 +35,23 @@ var page=document.querySelector('#freeGuidePage'), pluginId='a75283c1-427c-4d56-
 var timer=null, generation=0, history=new Map();
 function element(tag,text,className){var node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
 function field(value){return value===null||value===undefined?'Unavailable':value+'%';}
+function tunerDetails(tuner){
+ var fields=[
+  ['Frequency',tuner.Frequency>0?(tuner.Frequency/1000000).toFixed(3)+' MHz':null],
+  ['Program Number',tuner.ProgramNumber],
+  ['Modulation Lock',tuner.ModulationLock],
+  ['Streaming Rate',Number.isFinite(tuner.StreamingRateMbps)?tuner.StreamingRateMbps.toFixed(3)+' Mbps':null]
+ ];
+ var details=element('dl',undefined,'signal-details');
+ fields.forEach(function(pair){
+  if(!tuner.Channel && (pair[1]===null||pair[1]===undefined))return;
+  var item=element('div');
+  item.appendChild(element('dt',pair[0]));
+  item.appendChild(element('dd',pair[1]??'Unavailable'));
+  details.appendChild(item);
+ });
+ return details.children.length?details:null;
+}
 function graph(samples){
  var canvas=element('canvas');canvas.width=600;canvas.height=140;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Recent reception readings: strength, signal quality, and symbol quality, from 0 to 100 percent.');
  var ctx=canvas.getContext('2d');if(!ctx)return canvas;
@@ -30,14 +68,27 @@ function render(data){
   var grid=element('div',undefined,'signal-grid');root.appendChild(grid);
   if(!device.Tuners.length)grid.appendChild(element('p','No tuner status readings returned.'));
   device.Tuners.forEach(function(t){
-   var key=device.Address+'/'+t.Resource,card=element('article',undefined,'signal-card'),active=!!t.Channel || !!t.Frequency || [t.Strength,t.Quality,t.Symbol].some(function(v){return v!==null && v!==undefined;});grid.appendChild(card);card.appendChild(element('h3',t.Resource));
-   card.appendChild(element('p',t.Channel?t.Channel+' '+(t.Name||''):t.Frequency?'Tuned to '+(t.Frequency/1000000).toFixed(1)+' MHz':active?'Reception readings (channel not reported)':device.Scan && device.Scan.InProgress?'Scan in progress — this tuner is not reporting reception measurements.':'Idle — play a channel to see reception.','signal-muted'));
+   var hasRate=Number.isFinite(t.StreamingRateMbps);
+   var key=device.Address+'/'+t.Resource,card=element('article',undefined,'signal-card'),active=!!t.Channel || !!t.Frequency || hasRate || !!t.ModulationLock || [t.Strength,t.Quality,t.Symbol,t.ProgramNumber].some(function(v){return v!==null && v!==undefined;});grid.appendChild(card);card.appendChild(element('h3',t.Resource.replace(/^tuner([0-9]+)$/,'Tuner $1')));
+   card.appendChild(element('p',t.Channel?t.Channel+' '+(t.Name||''):active?'Reception readings (channel not reported)':device.Scan && device.Scan.InProgress?'Scan in progress — this tuner is not reporting reception measurements.':'Idle — play a channel to see reception.',t.Channel?'signal-channel':'signal-muted'));
    if(!active){history.delete(key);return;}seen.add(key);
+   var details=tunerDetails(t);if(details)card.appendChild(details);
    var samples=history.get(key)||[];if(samples.length&&(samples[samples.length-1].Channel!==t.Channel || samples[samples.length-1].Frequency!==t.Frequency))samples=[];samples.push(t);if(samples.length>60)samples.shift();history.set(key,samples);
-   [['Signal strength','Strength'],['Signal quality','Quality'],['Symbol quality','Symbol']].forEach(function(pair){var row=element('div',undefined,'signal-row');row.appendChild(element('span',pair[0]));row.appendChild(element('strong',field(t[pair[1]])));card.appendChild(row);var bar=element('progress');bar.max=100;bar.value=Math.max(0,Math.min(100,t[pair[1]]||0));bar.setAttribute('aria-label',pair[0]+': '+field(t[pair[1]]));card.appendChild(bar);});
+   var series=[['Signal strength','Strength','#54c8ff'],['Signal quality','Quality','#d59cff'],['Symbol quality','Symbol','#75dc9a']];
+   series.forEach(function(metric){
+    var row=element('div',undefined,'signal-row');row.appendChild(element('span',metric[0]));row.appendChild(element('strong',field(t[metric[1]])));card.appendChild(row);
+    var bar=element('progress');bar.max=100;bar.value=Math.max(0,Math.min(100,t[metric[1]]||0));bar.style.accentColor=metric[2];
+    bar.setAttribute('aria-label',metric[0]+': '+field(t[metric[1]]));card.appendChild(bar);
+   });
    if(t.Channel&&t.Symbol!==null&&t.Symbol<100)card.appendChild(element('p','Reception errors detected. Adjust antenna position and check cable connections.','signal-warning'));
-   if(t.NetworkRate!==null)card.appendChild(element('p','Stream: '+(t.NetworkRate/1000000).toFixed(2)+' Mbps','signal-muted'));
-   card.appendChild(graph(samples));var legend=element('div',undefined,'signal-legend');[['Strength','#54c8ff'],['Quality','#d59cff'],['Symbol','#75dc9a']].forEach(function(p){var label=element('span',p[0]);label.style.color=p[1];legend.appendChild(label);});card.appendChild(legend);
+   var chart=element('div',undefined,'signal-chart'),plot=element('div',undefined,'signal-plot'),axis=element('div',undefined,'signal-axis');
+   axis.setAttribute('aria-hidden','true');['100%','50%','0%'].forEach(function(value){axis.appendChild(element('span',value));});
+   plot.appendChild(axis);plot.appendChild(graph(samples));chart.appendChild(plot);
+   var legend=element('div',undefined,'signal-legend');series.forEach(function(metric){
+    var item=element('span'),swatch=element('i');swatch.style.backgroundColor=metric[2];swatch.setAttribute('aria-hidden','true');
+    item.appendChild(swatch);item.appendChild(element('b',metric[0]));legend.appendChild(item);
+   });
+   chart.appendChild(legend);card.appendChild(chart);
   });
  });history.forEach(function(_,key){if(!seen.has(key))history.delete(key);});
 }

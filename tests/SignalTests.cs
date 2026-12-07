@@ -1,3 +1,5 @@
+#nullable enable
+
 using System.Net;
 using System.Text;
 using SignalMonitor;
@@ -14,6 +16,49 @@ public class SignalTests
         Assert.Equal("32.1", result.Tuners[0].Channel); Assert.Equal(0L, result.Tuners[0].Symbol);
         Assert.Null(result.Tuners[1].Channel); Assert.Null(result.Tuners[1].Symbol);
         Assert.DoesNotContain("secret", System.Text.Json.JsonSerializer.Serialize(result));
+    }
+
+    [Theory]
+    [InlineData("<tr><td>Streaming Rate</td><td>7.433 Mbps</td></tr>", true)]
+    [InlineData("<tr><td>Streaming Rate</td><td>none</td></tr>", false)]
+    [InlineData(null, false)]
+    public async Task UsesTheActiveTunersStatusPageRate(string? page, bool hasRate)
+    {
+        const string status = """
+            [{"Resource":"tuner0"},{"Resource":"tuner2","VctNumber":"32.1","NetworkRate":256960,"SignalStrengthPercent":80}]
+            """;
+        var handler = new Handler(status, tunerPage: page);
+        using var client = new HttpClient(handler);
+
+        var result = await SignalController.ReadTunerAsync("tuner.test", client, default);
+
+        Assert.Null(result.Error);
+        Assert.Equal("?page=tuner2", Assert.Single(handler.TunerPageQueries));
+        Assert.Null(result.Tuners[0].StreamingRateMbps);
+        Assert.Equal(80L, result.Tuners[1].Strength);
+        Assert.Equal(hasRate ? 7.433m : (decimal?)null, result.Tuners[1].StreamingRateMbps);
+    }
+
+    [Theory]
+    [InlineData("[{\"Resource\":\"tuner2\",\"VctNumber\":\"32.1\",\"Frequency\":533000000}]", 533000000L)]
+    [InlineData("[{\"Resource\":\"tuner2\",\"VctNumber\":\"32.1\"}]", 535125000L)]
+    public async Task ShowsProgramAndModulationWithTheBestAvailableFrequency(string json, long frequency)
+    {
+        const string page = """
+            <tr><td>Frequency</td><td>535.125 MHz</td></tr>
+            <tr><td>Program Number</td><td>3</td></tr>
+            <tr><td>Modulation Lock</td><td>8vsb</td></tr>
+            <tr><td>Streaming Rate</td><td>4.948 Mbps</td></tr>
+            <tr><td>Target IP Address</td><td>192.0.2.4</td></tr>
+            """;
+        using var client = new HttpClient(new Handler(json, tunerPage: page));
+        var reading = Assert.Single((await SignalController.ReadTunerAsync("tuner.test", client, default)).Tuners);
+
+        Assert.Equal(frequency, reading.Frequency);
+        Assert.Equal((ushort)3, reading.ProgramNumber);
+        Assert.Equal("8VSB", reading.ModulationLock);
+        Assert.Equal(4.948m, reading.StreamingRateMbps);
+        Assert.DoesNotContain("192.0.2.4", System.Text.Json.JsonSerializer.Serialize(reading));
     }
     [Theory][InlineData("file:///etc/passwd")][InlineData("http://user:secret@tuner.test")][InlineData("http://tuner.test/path")]
     public async Task RejectsInvalidAddresses(string address)
@@ -50,9 +95,30 @@ public class SignalTests
         using var client=new HttpClient(new Handler("""[{"Resource":"tuner0","VctNumber":"32.1","SignalStrengthPercent":80}]""",scan));
         var result=await SignalController.ReadTunerAsync("tuner.test",client,default);
         Assert.Null(result.Error);Assert.Null(result.Scan);Assert.Equal(80L,Assert.Single(result.Tuners).Strength);
-    }    private sealed class Handler(string json, string scan = null):HttpMessageHandler
+    }
+
+    private sealed class Handler(string json, string? scan = null, string? tunerPage = null) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
-        {token.ThrowIfCancellationRequested();var status=request.RequestUri!.AbsolutePath=="/status.json";return Task.FromResult(new HttpResponseMessage(status || scan is not null ? HttpStatusCode.OK : HttpStatusCode.NotFound){Content=new StringContent(status ? json : scan ?? "",Encoding.UTF8,"application/json")});}
+        public System.Collections.Concurrent.ConcurrentQueue<string> TunerPageQueries { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath == "/tuners.html")
+                TunerPageQueries.Enqueue(uri.Query);
+
+            var (body, contentType) = uri.AbsolutePath switch
+            {
+                "/status.json" => (json, "application/json"),
+                "/lineup_status.json" => (scan, "application/json"),
+                "/tuners.html" => (tunerPage, "text/html"),
+                _ => (null, "text/plain")
+            };
+            return Task.FromResult(new HttpResponseMessage(body is null ? HttpStatusCode.NotFound : HttpStatusCode.OK)
+            {
+                Content = new StringContent(body ?? "", Encoding.UTF8, contentType)
+            });
+        }
     }
 }
