@@ -16,7 +16,13 @@ Install **HDHomeRun Signal Monitor** and restart Jellyfin. Open **HDHomeRun Sign
 
 The monitor uses HDHomeRun tuners already configured under Live TV. Additional addresses can be entered on its settings page. It reads status only and does not change channels. No account or subscription is required.
 
-**1.0.1** · Supports Jellyfin 12.2 and later compatible releases in the 12.x series. Monitoring pauses when the browser tab is hidden and stops when you leave the page.
+Supports Jellyfin 12.2 and later compatible releases in the 12.x series. Live signal readings pause when the browser tab is hidden or you leave the **Tuners** tab.
+
+## Firmware
+
+The **Firmware** tab lists the installed version for each configured HDHomeRun. If a device offers an update, the tab shows the new version, SiliconDust’s patch notes when available, and a link to the device’s own update page.
+
+Jellyfin checks for firmware at startup and every two hours. You can change the interval in **Dashboard → Scheduled Tasks → Check HDHomeRun firmware**. With [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector) installed, administrators also get a **Tuner Firmware** entry in the Jellyfin web profile menu and a green dot on their avatar when a device reports an update.
 
 ## License
 

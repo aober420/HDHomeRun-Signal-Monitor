@@ -1,7 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-class Node {constructor(){this.children=[];this.listeners={};this.style={};this.textContent='';}appendChild(n){this.children.push(n);return n;}replaceChildren(){this.children=[];}setAttribute(){}addEventListener(k,f){this.listeners[k]=f;}getContext(){return {beginPath(){},moveTo(){},lineTo(){},stroke(){}};}}
-const nodes=Object.fromEntries(['#signalDevices','#signalStatus','#tunerUrls','#freeGuideForm'].map(k=>[k,new Node()]));const page=new Node();page.querySelector=k=>nodes[k];let nextPoll,data;
-const context={document:{hidden:false,querySelector:()=>page,createElement:()=>new Node()},Map,Set,Date,Math,setTimeout:f=>(nextPoll=f,1),clearTimeout:()=>nextPoll=null,ApiClient:{getPluginConfiguration:async()=>({}),getUrl:s=>s,ajax:async()=>data},Dashboard:{}};
+class Node {constructor(tag){this.tagName=tag;this.children=[];this.listeners={};this.style={};this.textContent='';}appendChild(n){this.children.push(n);return n;}replaceChildren(){this.children=[];}setAttribute(){}addEventListener(k,f){this.listeners[k]=f;}getContext(){return {beginPath(){},moveTo(){},lineTo(){},stroke(){}};}}
+const nodes=Object.fromEntries(['#signalDevices','#signalStatus','#tunerUrls','#freeGuideForm','#monitorTunersTab','#monitorFirmwareTab','#monitorTuners','#monitorFirmware','#firmwareRefresh','#firmwareStatus','#firmwareDevices'].map(k=>[k,new Node()]));
+const page=new Node();page.querySelector=k=>nodes[k];let nextPoll,data,firmware;const requests=[];
+const window={location:{hash:''},listeners:{},addEventListener(key,callback){this.listeners[key]=callback;},removeEventListener(key){delete this.listeners[key];},dispatchEvent(){}};
+const context={document:{hidden:false,querySelector:()=>page,createElement:tag=>new Node(tag)},window,Event,URLSearchParams,Map,Set,Date,Math,setTimeout:f=>(nextPoll=f,1),clearTimeout:()=>nextPoll=null,ApiClient:{getPluginConfiguration:async()=>({}),getUrl:s=>s,ajax:async({url})=>{requests.push(url);return url.endsWith('/Firmware')?firmware:data;}},Dashboard:{}};
 const script=fs.readFileSync(require('node:path').join(__dirname,'../src/config.html'),'utf8').match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)[1];vm.runInNewContext(script,context);
 const text=n=>n.textContent+' '+n.children.map(text).join(' ');
 async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices:[{Address:'tuner',Tuners:[tuner],Scan:scan}]};if(nextPoll)await nextPoll();else{page.listeners.pageshow();await new Promise(setImmediate);}return text(nodes['#signalDevices']).replace(/\s+/g,' ');}
@@ -13,5 +15,32 @@ async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices
  const playing={Resource:'tuner0',Channel:'32.1',Name:'FOX',Frequency:533000000,ProgramNumber:3,ModulationLock:'8VSB',Strength:80,Quality:65,Symbol:50};
  output=await poll({...playing,StreamingRateMbps:7.43},null);assert.match(output,/32\.1 FOX Frequency 533\.000 MHz Program Number 3 Modulation Lock 8VSB Streaming Rate 7\.430 Mbps/);assert.match(output,/Reception errors detected/);
  output=await poll({...playing,StreamingRateMbps:null},null);assert.match(output,/Streaming Rate Unavailable/);
- page.listeners.pagehide();assert.equal(nextPoll,null);console.log('Scan, missing readings, normal playback, and polling cleanup passed.');
+ assert.ok(requests.every(url=>url==='SignalMonitor/Signal'));
+ firmware={UpdatedAt:new Date().toISOString(),Devices:[
+  {Name:'FLEX 4K',Model:'HDFX-4K',Address:'flex.example',InstalledVersion:'20261204',AvailableVersion:null},
+  {Name:'CONNECT',Model:'HDHR4-2US',Address:'connect.example',InstalledVersion:'20261204',AvailableVersion:'20261208',UpdatePageUrl:'http://connect.example/'},
+  {Name:'FLEX 4K',Model:'HDFX-4K',Address:'other-flex.example',InstalledVersion:'20261107',AvailableVersion:'20261204',UpdatePageUrl:'http://other-flex.example/'}
+ ],Releases:{'20261208':[{Text:'HDHR4 models:',IsCategory:true},{Text:'Playback fix',IsCategory:false}]}};
+ nodes['#monitorFirmwareTab'].listeners.click();await new Promise(setImmediate);
+ assert.equal(nextPoll,null);assert.equal(nodes['#monitorTuners'].hidden,true);
+ const firmwareText=text(nodes['#firmwareDevices']).replace(/\s+/g,' ');
+ assert.match(firmwareText,/FLEX 4K HDFX-4K · flex\.example Current firmware: 20261204 No update reported/);
+ assert.match(firmwareText,/CONNECT HDHR4-2US · connect\.example Current firmware: 20261204 Update available: 20261208 Open tuner update page Patch notes for 20261208/);
+ assert.match(firmwareText,/Playback fix/);
+ const cards=nodes['#firmwareDevices'].children;
+ assert.deepEqual(cards.map(card=>card.children.find(child=>child.tagName==='a')?.href),
+  [undefined,'http://connect.example/','http://other-flex.example/']);
+ nodes['#firmwareRefresh'].listeners.click();await new Promise(setImmediate);
+ assert.deepEqual(requests.slice(-2),['SignalMonitor/Firmware','SignalMonitor/Firmware']);
+ nodes['#monitorTunersTab'].listeners.click();await new Promise(setImmediate);
+ assert.equal(nodes['#monitorFirmware'].hidden,true);assert.equal(typeof nextPoll,'function');
+ page.listeners.pagehide();assert.equal(nextPoll,null);
+ window.location.hash='#/configurationpage?name=signalmonitor&tab=firmware';
+ page.listeners.pageshow();await new Promise(setImmediate);
+ assert.equal(nodes['#monitorFirmware'].hidden,false);
+ assert.equal(requests.at(-1),'SignalMonitor/Firmware');
+ assert.equal(nextPoll,null);
+ assert.equal(nodes['#firmwareDevices'].children[1].children.find(child=>child.tagName==='details')?.open,true);
+ page.listeners.pagehide();assert.equal(window.listeners.hashchange,undefined);
+ console.log('Scan, playback, firmware tabs, direct menu link, patch notes, and polling cleanup passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

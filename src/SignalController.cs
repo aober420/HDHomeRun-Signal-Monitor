@@ -2,40 +2,46 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MediaBrowser.Common.Configuration;
-using MediaBrowser.Model.LiveTv;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace SignalMonitor;
 
 [ApiController]
-[Route("SignalMonitor/Signal")]
+[Route("SignalMonitor")]
 [Authorize(Policy = "RequiresElevation")]
-public sealed class SignalController(IConfigurationManager configuration) : ControllerBase
+public sealed class SignalController(IConfigurationManager configuration, FirmwareMonitor firmware) : ControllerBase
 {
-    private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
-    { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 128 * 1024 };
     private static readonly Regex TunerResource = new(@"\Atuner[0-9]{1,2}\z", RegexOptions.CultureInvariant);
     private static readonly Regex TunerStatusRow = new(
         @"<tr\b[^>]*>\s*<td\b[^>]*>\s*(Frequency|Program\s+Number|Modulation\s+Lock|Streaming\s+Rate)\s*</td>\s*<td\b[^>]*>\s*([^<]{1,64}?)\s*</td>\s*</tr>",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    [HttpGet]
+    [HttpGet("Signal")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult> Get(CancellationToken cancellationToken)
     {
-        var options = configuration.GetConfiguration<LiveTvOptions>("livetv");
-        var addresses = options.TunerHosts.Where(t => string.Equals(t.Type, "hdhomerun", StringComparison.OrdinalIgnoreCase))
-            .Select(t => t.Url).Concat((Plugin.Instance?.Configuration.TunerUrls ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            .Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var readings = await Task.WhenAll(addresses.Select(a => ReadTunerAsync(a, Client, cancellationToken)));
+        var readings = await Task.WhenAll(TunerConnection.GetAddresses(configuration)
+            .Select(a => ReadTunerAsync(a, TunerConnection.Client, cancellationToken)));
         return Ok(new { UpdatedAt = DateTimeOffset.UtcNow, Devices = readings });
     }
 
+    [HttpGet("Firmware")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult> GetFirmware(CancellationToken cancellationToken)
+    {
+        var snapshot = await firmware.CheckAsync(cancellationToken);
+        var releases = await FirmwareStatus.GetReleaseNotesAsync(snapshot.Devices, cancellationToken);
+        return Ok(new { UpdatedAt = snapshot.CheckedAt, Devices = snapshot.Devices, Releases = releases });
+    }
+
+    [HttpGet("FirmwareSummary")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public ActionResult GetFirmwareSummary() => Ok(new { firmware.Latest.AvailableCount });
+
     public static async Task<DeviceReading> ReadTunerAsync(string address, HttpClient client, CancellationToken cancellationToken)
     {
-        if (!Uri.TryCreate(address.Contains("://", StringComparison.Ordinal) ? address : "http://" + address, UriKind.Absolute, out var uri)
-            || (uri.Scheme != "http" && uri.Scheme != "https") || !string.IsNullOrEmpty(uri.UserInfo) || uri.AbsolutePath != "/" || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        if (!TunerConnection.TryGetUri(address, out var uri))
             return new("Invalid tuner address", [], "Use an HTTP or HTTPS tuner address without a path or credentials.");
         var label = uri.Authority;
         try

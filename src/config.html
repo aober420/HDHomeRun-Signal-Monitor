@@ -22,17 +22,42 @@
 #freeGuidePage .signal-legend{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;border-top:1px solid rgba(160,160,160,.25);padding-top:9px;font-size:.95em;font-weight:600}
 #freeGuidePage .signal-legend span{display:inline-flex;align-items:center;gap:8px}
 #freeGuidePage .signal-legend i{width:24px;height:3px;border-radius:2px;flex:none}
+#freeGuidePage [hidden]{display:none!important}
+#freeGuidePage .monitor-tabs{display:flex;gap:8px;border-bottom:1px solid rgba(160,160,160,.28);margin:12px 0 20px}
+#freeGuidePage .monitor-tab{font:inherit;font-weight:600;cursor:pointer;color:inherit;background:transparent;border:0;border-bottom:3px solid transparent;padding:10px 16px}
+#freeGuidePage .monitor-tab[aria-selected="true"]{border-bottom-color:#54c8ff}
+#freeGuidePage .firmware-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+#freeGuidePage .firmware-current{margin:.5em 0}
+#freeGuidePage .firmware-update-link{display:inline-block;margin:3px 0 12px;padding:7px 11px;border:1px solid currentColor;border-radius:5px;color:#54c8ff;text-decoration:none;font-weight:600}
+#freeGuidePage .firmware-update-link:hover{text-decoration:underline}
+#freeGuidePage .firmware-notes li{margin:.35em 0}
+#freeGuidePage .firmware-notes h4{margin:1em 0 .25em}
 </style>
 <div data-role="content"><div class="content-primary">
 <h2>HDHomeRun Signal Monitor</h2>
-<section aria-labelledby="signalHeading"><h2 id="signalHeading">Live tuner signal</h2><p>Readings refresh every second while this page is open. Play a channel or run an HDHomeRun channel scan to see the reception readings supplied by your tuner. Aim for a steady 100% symbol quality when adjusting your antenna.</p><p id="signalStatus" role="status">Connecting to tuners…</p><div id="signalDevices"></div></section>
+<div class="monitor-tabs" role="tablist" aria-label="Monitor views">
+ <button type="button" id="monitorTunersTab" class="monitor-tab" role="tab" aria-controls="monitorTuners" aria-selected="true">Tuners</button>
+ <button type="button" id="monitorFirmwareTab" class="monitor-tab" role="tab" aria-controls="monitorFirmware" aria-selected="false" tabindex="-1">Firmware</button>
+</div>
+<div id="monitorTuners" role="tabpanel" aria-labelledby="monitorTunersTab">
+<section aria-labelledby="signalHeading"><h2 id="signalHeading">Live tuner signal</h2><p>Readings refresh every second while the Tuners tab is open. Play a channel or run an HDHomeRun channel scan to see the reception readings supplied by your tuner. Aim for a steady 100% symbol quality when adjusting your antenna.</p><p id="signalStatus" role="status">Connecting to tuners…</p><div id="signalDevices"></div></section>
 <form id="freeGuideForm"><h2>Tuner settings</h2><p>Uses your configured HDHomeRun tuners. Optionally enter additional tuner addresses below.</p><div class="inputContainer"><label class="inputLabel" for="tunerUrls">Additional tuner URLs (comma separated)</label><input is="emby-input" id="tunerUrls" type="text" /></div><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></form>
+</div>
+<section id="monitorFirmware" role="tabpanel" aria-labelledby="monitorFirmwareTab" hidden>
+ <h2>Device firmware</h2>
+ <div class="firmware-toolbar"><button is="emby-button" type="button" class="raised" id="firmwareRefresh">Check again</button><span id="firmwareStatus" role="status"></span></div>
+ <div id="firmwareDevices" class="signal-grid"></div>
+ <p><a href="https://www.silicondust.com/support/downloads/firmware-changelog.html" target="_blank" rel="noopener noreferrer">SiliconDust firmware changelog</a></p>
+</section>
 </div></div>
 <script type="text/javascript">
 (function(){
 'use strict';
 var page=document.querySelector('#freeGuidePage'), pluginId='a75283c1-427c-4d56-9f52-e4f9725b709a';
 var timer=null, generation=0, history=new Map();
+var selectedTab='tuners', pageVisible=false, firmwareRequest=0;
+var tabs={tuners:page.querySelector('#monitorTunersTab'),firmware:page.querySelector('#monitorFirmwareTab')};
+var panels={tuners:page.querySelector('#monitorTuners'),firmware:page.querySelector('#monitorFirmware')};
 function element(tag,text,className){var node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
 function field(value){return value===null||value===undefined?'Unavailable':value+'%';}
 function tunerDetails(tuner){
@@ -94,8 +119,99 @@ function render(data){
 }
 function stop(){generation++;clearTimeout(timer);timer=null;}
 function start(){stop();var current=generation;async function poll(){if(current!==generation)return;if(!document.hidden){try{var data=await ApiClient.ajax({type:'GET',url:ApiClient.getUrl('SignalMonitor/Signal'),dataType:'json'});if(current!==generation)return;render(data);page.querySelector('#signalStatus').textContent='Live · Updated '+new Date(data.UpdatedAt).toLocaleTimeString();}catch(error){if(current!==generation)return;page.querySelector('#signalStatus').textContent='Connection lost. Readings below may be stale. Retrying…';}}if(current===generation)timer=setTimeout(poll,1000);}poll();}
-page.addEventListener('pageshow',function(){ApiClient.getPluginConfiguration(pluginId).then(function(c){page.querySelector('#tunerUrls').value=c.TunerUrls||'';});start();});
-page.addEventListener('pagehide',function(){stop();history.clear();});
-page.querySelector('#freeGuideForm').addEventListener('submit',function(e){e.preventDefault();Dashboard.showLoadingMsg();ApiClient.getPluginConfiguration(pluginId).then(function(c){c.TunerUrls=page.querySelector('#tunerUrls').value;return ApiClient.updatePluginConfiguration(pluginId,c);}).then(function(result){Dashboard.processPluginConfigurationUpdateResult(result);history.clear();start();}).catch(function(){Dashboard.hideLoadingMsg();Dashboard.alert('Could not save settings.');});});
+
+function renderFirmware(data){
+ var root=page.querySelector('#firmwareDevices');
+ root.replaceChildren();
+ if(!data.Devices.length){root.appendChild(element('p','No HDHomeRun devices configured. Set a tuner address on the Tuners tab.'));return;}
+ data.Devices.forEach(function(device){
+  var card=element('article',undefined,'signal-card');
+  root.appendChild(card);
+  card.appendChild(element('h3',device.Name||device.Address));
+  var identity=[device.Model,device.Name?device.Address:null].filter(Boolean).join(' · ');
+  if(identity)card.appendChild(element('p',identity,'signal-muted'));
+  card.appendChild(element('p','Current firmware: '+(device.InstalledVersion||'Unavailable'),'firmware-current'));
+  if(device.Error){card.appendChild(element('p',device.Error,'signal-warning'));return;}
+  if(!device.AvailableVersion){card.appendChild(element('p','No update reported by the tuner.','signal-muted'));return;}
+  card.appendChild(element('p','Update available: '+device.AvailableVersion,'signal-warning'));
+  if(device.UpdatePageUrl){
+   var updateLink=element('a','Open tuner update page','firmware-update-link');
+   updateLink.href=device.UpdatePageUrl;
+   updateLink.target='_blank';
+   updateLink.rel='noopener noreferrer';
+   updateLink.setAttribute('aria-label','Open tuner update page for '+(device.Name?device.Name+' ('+device.Address+')':device.Address));
+   card.appendChild(updateLink);
+  }
+  var notes=Object.hasOwn(data.Releases,device.AvailableVersion)?data.Releases[device.AvailableVersion]:[];
+  if(!notes.length){card.appendChild(element('p','Release notes for this version aren’t available here yet.','signal-muted'));return;}
+  var details=element('details',undefined,'firmware-notes'), list=null;
+  details.open=firmwareLinkSelected();
+  details.appendChild(element('summary','Patch notes for '+device.AvailableVersion));
+  notes.forEach(function(note){
+   if(note.IsCategory){details.appendChild(element('h4',note.Text));list=null;return;}
+   if(!list){list=element('ul');details.appendChild(list);}
+   list.appendChild(element('li',note.Text));
+  });
+  card.appendChild(details);
+ });
+}
+
+async function loadFirmware(){
+ var current=++firmwareRequest,button=page.querySelector('#firmwareRefresh'),status=page.querySelector('#firmwareStatus');
+ button.disabled=true;
+ status.textContent='Checking firmware…';
+ page.querySelector('#firmwareDevices').replaceChildren();
+ try{
+  var data=await ApiClient.ajax({type:'GET',url:ApiClient.getUrl('SignalMonitor/Firmware'),dataType:'json'});
+  if(current!==firmwareRequest)return;
+  renderFirmware(data);
+  status.textContent='Checked '+new Date(data.UpdatedAt).toLocaleTimeString();
+  window.dispatchEvent(new Event('signalmonitor-firmware-checked'));
+ }catch(error){
+  if(current===firmwareRequest)status.textContent='Could not check firmware. Try again.';
+ }finally{
+  if(current===firmwareRequest)button.disabled=false;
+ }
+}
+
+function showTab(name, skipLoad){
+ if(name===selectedTab)return;
+ selectedTab=name;
+ Object.keys(tabs).forEach(function(tab){
+  var active=tab===name;
+  tabs[tab].setAttribute('aria-selected',String(active));
+  tabs[tab].tabIndex=active?0:-1;
+  panels[tab].hidden=!active;
+ });
+ stop();history.clear();firmwareRequest++;
+ if(!pageVisible||skipLoad)return;
+ if(name==='tuners')start();else loadFirmware();
+}
+
+Object.keys(tabs).forEach(function(name){
+ tabs[name].addEventListener('click',function(){showTab(name);});
+ tabs[name].addEventListener('keydown',function(e){
+  var next=e.key==='Home'?'tuners':e.key==='End'?'firmware':
+   e.key==='ArrowLeft'||e.key==='ArrowRight'?(name==='tuners'?'firmware':'tuners'):null;
+  if(next){e.preventDefault();showTab(next);tabs[next].focus();}
+ });
+});
+function firmwareLinkSelected(){
+ var question=window.location.hash.indexOf('?');
+ if(question<0 || window.location.hash.slice(0,question)!=='#/configurationpage')return false;
+ var params=new URLSearchParams(window.location.hash.slice(question+1));
+ return params.get('name')==='signalmonitor'&&params.get('tab')==='firmware';
+}
+function openLinkedTab(){if(firmwareLinkSelected())showTab('firmware');}
+page.querySelector('#firmwareRefresh').addEventListener('click',function(){if(pageVisible&&selectedTab==='firmware')loadFirmware();});
+page.addEventListener('pageshow',function(){
+ pageVisible=true;
+ if(firmwareLinkSelected())showTab('firmware',true);
+ window.addEventListener('hashchange',openLinkedTab);
+ ApiClient.getPluginConfiguration(pluginId).then(function(c){page.querySelector('#tunerUrls').value=c.TunerUrls||'';});
+ if(selectedTab==='tuners')start();else loadFirmware();
+});
+page.addEventListener('pagehide',function(){pageVisible=false;firmwareRequest++;stop();history.clear();window.removeEventListener('hashchange',openLinkedTab);});
+page.querySelector('#freeGuideForm').addEventListener('submit',function(e){e.preventDefault();Dashboard.showLoadingMsg();ApiClient.getPluginConfiguration(pluginId).then(function(c){c.TunerUrls=page.querySelector('#tunerUrls').value;return ApiClient.updatePluginConfiguration(pluginId,c);}).then(function(result){Dashboard.processPluginConfigurationUpdateResult(result);history.clear();if(pageVisible&&selectedTab==='tuners')start();}).catch(function(){Dashboard.hideLoadingMsg();Dashboard.alert('Could not save settings.');});});
 })();
 </script></div>
