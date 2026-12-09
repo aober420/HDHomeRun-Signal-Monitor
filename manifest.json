@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "1.0.5.0",
+        "changelog": "## 🐛 Bug Fixes\n\n- **Mobile firmware changelog:** Resolved an issue where opening the SiliconDust changelog could replace Jellyfin’s screen and leave no way back. The link now uses the app’s browser handler when available. **Copy link** lets you open it in your preferred browser.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/aober420/HDHomeRun-Signal-Monitor/releases/download/v1.0.5/HDHomeRunSignalMonitor_1.0.5.0.zip",
+        "checksum": "388cddb063052bcd1560c50c1790c2ee",
+        "timestamp": "2026-12-09T15:37:28Z"
+      },
+      {
         "version": "1.0.4.0",
         "changelog": "## ✨ New Features\n\n- **Firmware tab:** Check the firmware installed on each HDHomeRun, see the version offered by the device, and read SiliconDust’s patch notes for that release.\n- **Open tuner update page:** Go straight to the device that reported an update. Each HDHomeRun has its own card and link.\n- **Background firmware checks:** Jellyfin checks for updates at startup and every two hours.\n- **Tuner Firmware menu:** With JavaScript Injector installed, admins can open the Firmware tab from the profile menu. A green dot on the avatar and menu entry indicates an available update.\n\n## ⚙️ Improvements\n\n- **Separate checks:** Live signal readings pause while the Firmware tab is open. Use **Check again** to refresh firmware status.",
         "targetAbi": "12.2.0.0",
