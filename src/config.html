@@ -32,6 +32,7 @@
 #freeGuidePage .firmware-update-link:hover{text-decoration:underline}
 #freeGuidePage .firmware-notes li{margin:.35em 0}
 #freeGuidePage .firmware-notes h4{margin:1em 0 .25em}
+#freeGuidePage .firmware-copy-field input{display:block;width:100%;max-width:36em;margin:6px 0}
 </style>
 <div data-role="content"><div class="content-primary">
 <h2>HDHomeRun Signal Monitor</h2>
@@ -47,7 +48,14 @@
  <h2>Device firmware</h2>
  <div class="firmware-toolbar"><button is="emby-button" type="button" class="raised" id="firmwareRefresh">Check again</button><span id="firmwareStatus" role="status"></span></div>
  <div id="firmwareDevices" class="signal-grid"></div>
- <p><a href="https://www.silicondust.com/support/downloads/firmware-changelog.html" target="_blank" rel="noopener noreferrer">SiliconDust firmware changelog</a></p>
+ <div class="firmware-toolbar">
+  <a id="firmwareChangelog" href="https://www.silicondust.com/support/downloads/firmware-changelog.html" target="_blank" rel="noopener noreferrer">SiliconDust firmware changelog</a>
+  <button is="emby-button" type="button" id="firmwareCopyChangelog">Copy link</button>
+  <span id="firmwareChangelogStatus" role="status"></span>
+ </div>
+ <label id="firmwareChangelogAddress" class="firmware-copy-field" hidden>Changelog URL
+  <input is="emby-input" type="url" id="firmwareChangelogUrl" readonly>
+ </label>
 </section>
 </div></div>
 <script type="text/javascript">
@@ -203,6 +211,39 @@ function firmwareLinkSelected(){
  return params.get('name')==='signalmonitor'&&params.get('tab')==='firmware';
 }
 function openLinkedTab(){if(firmwareLinkSelected())showTab('firmware');}
+
+var changelog=page.querySelector('#firmwareChangelog');
+var changelogStatus=page.querySelector('#firmwareChangelogStatus');
+var changelogAddress=page.querySelector('#firmwareChangelogAddress');
+function showChangelogAddress(message){
+ var address=page.querySelector('#firmwareChangelogUrl');
+ address.value=changelog.href;
+ changelogAddress.hidden=false;
+ changelogStatus.textContent=message;
+ address.focus();
+ address.select();
+}
+changelog.addEventListener('click',function(event){
+ var shell=window.NativeShell;
+ if(typeof shell?.openUrl!=='function')return;
+ // The native mobile shell presents its own browser without replacing Jellyfin's web view.
+ event.preventDefault();
+ changelogStatus.textContent='';
+ function unavailable(){showChangelogAddress('Copy this link and open it in your browser.');}
+ try{
+  Promise.resolve(shell.openUrl(changelog.href,'_blank')).then(function(handled){if(handled===false)unavailable();},unavailable);
+ }catch(error){unavailable();}
+});
+page.querySelector('#firmwareCopyChangelog').addEventListener('click',async function(){
+ try{
+  await navigator.clipboard.writeText(changelog.href);
+  changelogAddress.hidden=true;
+  changelogStatus.textContent='Link copied.';
+ }catch(error){
+  showChangelogAddress('Select and copy this link to open it in your browser.');
+ }
+});
+
 page.querySelector('#firmwareRefresh').addEventListener('click',function(){if(pageVisible&&selectedTab==='firmware')loadFirmware();});
 page.addEventListener('pageshow',function(){
  pageVisible=true;

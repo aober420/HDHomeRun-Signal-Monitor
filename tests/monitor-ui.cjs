@@ -1,9 +1,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-class Node {constructor(tag){this.tagName=tag;this.children=[];this.listeners={};this.style={};this.textContent='';}appendChild(n){this.children.push(n);return n;}replaceChildren(){this.children=[];}setAttribute(){}addEventListener(k,f){this.listeners[k]=f;}getContext(){return {beginPath(){},moveTo(){},lineTo(){},stroke(){}};}}
-const nodes=Object.fromEntries(['#signalDevices','#signalStatus','#tunerUrls','#freeGuideForm','#monitorTunersTab','#monitorFirmwareTab','#monitorTuners','#monitorFirmware','#firmwareRefresh','#firmwareStatus','#firmwareDevices'].map(k=>[k,new Node()]));
+class Node {constructor(tag){this.tagName=tag;this.children=[];this.listeners={};this.style={};this.textContent='';}appendChild(n){this.children.push(n);return n;}replaceChildren(){this.children=[];}setAttribute(){}addEventListener(k,f){this.listeners[k]=f;}focus(){this.focused=true;}select(){this.selected=true;}getContext(){return {beginPath(){},moveTo(){},lineTo(){},stroke(){}};}}
+const nodes=Object.fromEntries(['#signalDevices','#signalStatus','#tunerUrls','#freeGuideForm','#monitorTunersTab','#monitorFirmwareTab','#monitorTuners','#monitorFirmware','#firmwareRefresh','#firmwareStatus','#firmwareDevices','#firmwareChangelog','#firmwareCopyChangelog','#firmwareChangelogStatus','#firmwareChangelogAddress','#firmwareChangelogUrl'].map(k=>[k,new Node()]));
 const page=new Node();page.querySelector=k=>nodes[k];let nextPoll,data,firmware;const requests=[];
 const window={location:{hash:''},listeners:{},addEventListener(key,callback){this.listeners[key]=callback;},removeEventListener(key){delete this.listeners[key];},dispatchEvent(){}};
-const context={document:{hidden:false,querySelector:()=>page,createElement:tag=>new Node(tag)},window,Event,URLSearchParams,Map,Set,Date,Math,setTimeout:f=>(nextPoll=f,1),clearTimeout:()=>nextPoll=null,ApiClient:{getPluginConfiguration:async()=>({}),getUrl:s=>s,ajax:async({url})=>{requests.push(url);return url.endsWith('/Firmware')?firmware:data;}},Dashboard:{}};
+const navigator={};
+const context={document:{hidden:false,querySelector:()=>page,createElement:tag=>new Node(tag)},window,navigator,Event,URLSearchParams,Map,Set,Date,Math,setTimeout:f=>(nextPoll=f,1),clearTimeout:()=>nextPoll=null,ApiClient:{getPluginConfiguration:async()=>({}),getUrl:s=>s,ajax:async({url})=>{requests.push(url);return url.endsWith('/Firmware')?firmware:data;}},Dashboard:{}};
 const script=fs.readFileSync(require('node:path').join(__dirname,'../src/config.html'),'utf8').match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)[1];vm.runInNewContext(script,context);
 const text=n=>n.textContent+' '+n.children.map(text).join(' ');
 async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices:[{Address:'tuner',Tuners:[tuner],Scan:scan}]};if(nextPoll)await nextPoll();else{page.listeners.pageshow();await new Promise(setImmediate);}return text(nodes['#signalDevices']).replace(/\s+/g,' ');}
@@ -41,6 +42,31 @@ async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices
  assert.equal(requests.at(-1),'SignalMonitor/Firmware');
  assert.equal(nextPoll,null);
  assert.equal(nodes['#firmwareDevices'].children[1].children.find(child=>child.tagName==='details')?.open,true);
+
+ const changelog=nodes['#firmwareChangelog'];
+ changelog.href='https://www.silicondust.com/support/downloads/firmware-changelog.html';
+ let prevented=false,opened;
+ const click={preventDefault(){prevented=true;}};
+ changelog.listeners.click(click);
+ assert.equal(prevented,false);
+ window.NativeShell={openUrl(...args){opened=args;}};
+ changelog.listeners.click(click);
+ assert.equal(prevented,true);
+ assert.deepEqual(opened,[changelog.href,'_blank']);
+ window.NativeShell.openUrl=()=>false;
+ changelog.listeners.click(click);await new Promise(setImmediate);
+ assert.equal(nodes['#firmwareChangelogUrl'].value,changelog.href);
+ assert.equal(nodes['#firmwareChangelogUrl'].selected,true);
+ assert.equal(nodes['#firmwareChangelogAddress'].hidden,false);
+ let copied;
+ navigator.clipboard={writeText:async url=>{copied=url;}};
+ await nodes['#firmwareCopyChangelog'].listeners.click();
+ assert.equal(copied,changelog.href);
+ assert.equal(nodes['#firmwareChangelogAddress'].hidden,true);
+ delete navigator.clipboard;
+ await nodes['#firmwareCopyChangelog'].listeners.click();
+ assert.equal(nodes['#firmwareChangelogAddress'].hidden,false);
+
  page.listeners.pagehide();assert.equal(window.listeners.hashchange,undefined);
- console.log('Scan, playback, firmware tabs, direct menu link, patch notes, and polling cleanup passed.');
+ console.log('Scan, playback, firmware tabs, patch notes, mobile browser handoff, copy fallback, and polling cleanup passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
