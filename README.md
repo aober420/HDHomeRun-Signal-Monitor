@@ -22,7 +22,7 @@ Supports Jellyfin 12.2 and later compatible releases in the 12.x series. Live si
 
 The **Firmware** tab lists the installed version for each configured HDHomeRun. If a device offers an update, the tab shows the new version, SiliconDust’s patch notes when available, and a link to the device’s own update page.
 
-Jellyfin checks for firmware at startup and every two hours. You can change the interval in **Dashboard → Scheduled Tasks → Check HDHomeRun firmware**. With [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector) installed, administrators also get a **Tuner Firmware** entry in the Jellyfin web profile menu and a green dot on their avatar when a device reports an update.
+Jellyfin checks for firmware at startup and every two hours. You can change the interval in **Dashboard → Scheduled Tasks → Check HDHomeRun firmware**. With [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector) installed, a firmware update shows administrators a **Tuner Firmware** shortcut in the Jellyfin web profile menu and a green dot on their avatar. The **Firmware** tab in Signal Monitor is available for manual checks at any time.
 
 ## License
 

@@ -66,16 +66,16 @@
   var menu=document.getElementById(menuId);
   if(menu){
    var item=menu.querySelector('.'+itemClass);
-   if(item&&!authorized)item.remove();
-   if(authorized){
+   if(item&&!hasUpdate)item.remove();
+   if(hasUpdate){
     var anchor=menu.querySelector('a[href$="/dashboard"]');
     if(!item&&anchor){
      item=menuItem(anchor);
      anchor.parentNode.insertBefore(item,anchor);
     }
     if(item){
-     badge(item,menuDot,hasUpdate);
-     item.setAttribute('aria-label',hasUpdate?'Tuner Firmware, '+count+' '+(count===1?'device has':'devices have')+' an update':'Tuner Firmware');
+     badge(item,menuDot,true);
+     item.setAttribute('aria-label','Tuner Firmware, '+count+' '+(count===1?'device has':'devices have')+' an update');
     }
    }
   }
