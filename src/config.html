@@ -28,11 +28,12 @@
 #freeGuidePage .monitor-tab[aria-selected="true"]{border-bottom-color:#54c8ff}
 #freeGuidePage .firmware-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 #freeGuidePage .firmware-current{margin:.5em 0}
-#freeGuidePage .firmware-update-link{display:inline-block;margin:3px 0 12px;padding:7px 11px;border:1px solid currentColor;border-radius:5px;color:#54c8ff;text-decoration:none;font-weight:600}
+#freeGuidePage .firmware-update-link{display:inline-block;padding:7px 11px;border:1px solid currentColor;border-radius:5px;color:#54c8ff;text-decoration:none;font-weight:600}
+#freeGuidePage .firmware-copy-button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:0;padding:8px;text-decoration:underline}
 #freeGuidePage .firmware-update-link:hover{text-decoration:underline}
 #freeGuidePage .firmware-notes li{margin:.35em 0}
 #freeGuidePage .firmware-notes h4{margin:1em 0 .25em}
-#freeGuidePage .firmware-copy-field input{display:block;width:100%;max-width:36em;margin:6px 0}
+#freeGuidePage .firmware-copy-field input{display:block;box-sizing:border-box;width:100%;max-width:36em;margin:6px 0}
 </style>
 <div data-role="content"><div class="content-primary">
 <h2>HDHomeRun Signal Monitor</h2>
@@ -128,6 +129,27 @@ function render(data){
 function stop(){generation++;clearTimeout(timer);timer=null;}
 function start(){stop();var current=generation;async function poll(){if(current!==generation)return;if(!document.hidden){try{var data=await ApiClient.ajax({type:'GET',url:ApiClient.getUrl('SignalMonitor/Signal'),dataType:'json'});if(current!==generation)return;render(data);page.querySelector('#signalStatus').textContent='Live · Updated '+new Date(data.UpdatedAt).toLocaleTimeString();}catch(error){if(current!==generation)return;page.querySelector('#signalStatus').textContent='Connection lost. Readings below may be stale. Retrying…';}}if(current===generation)timer=setTimeout(poll,1000);}poll();}
 
+function addUpdateLink(card,device){
+ var name=device.Name?device.Name+' ('+device.Address+')':device.Address;
+ var toolbar=card.appendChild(element('div',undefined,'firmware-toolbar'));
+ var link=toolbar.appendChild(element('a','Open tuner update page','firmware-update-link'));
+ link.href=device.UpdatePageUrl;
+ link.target='_blank';
+ link.rel='noopener noreferrer';
+ link.setAttribute('aria-label','Open tuner update page for '+name);
+ var copy=toolbar.appendChild(element('button','Copy link','firmware-copy-button'));
+ copy.type='button';
+ copy.setAttribute('aria-label','Copy link for '+name);
+ var status=toolbar.appendChild(element('span'));
+ status.setAttribute('role','status');
+ var field=card.appendChild(element('label','Tuner URL','firmware-copy-field'));
+ field.hidden=true;
+ var address=field.appendChild(element('input'));
+ address.type='url';
+ address.readOnly=true;
+ bindFirmwareLink(link,copy,status,field,address);
+}
+
 function renderFirmware(data){
  var root=page.querySelector('#firmwareDevices');
  root.replaceChildren();
@@ -142,14 +164,7 @@ function renderFirmware(data){
   if(device.Error){card.appendChild(element('p',device.Error,'signal-warning'));return;}
   if(!device.AvailableVersion){card.appendChild(element('p','No update reported by the tuner.','signal-muted'));return;}
   card.appendChild(element('p','Update available: '+device.AvailableVersion,'signal-warning'));
-  if(device.UpdatePageUrl){
-   var updateLink=element('a','Open tuner update page','firmware-update-link');
-   updateLink.href=device.UpdatePageUrl;
-   updateLink.target='_blank';
-   updateLink.rel='noopener noreferrer';
-   updateLink.setAttribute('aria-label','Open tuner update page for '+(device.Name?device.Name+' ('+device.Address+')':device.Address));
-   card.appendChild(updateLink);
-  }
+  if(device.UpdatePageUrl)addUpdateLink(card,device);
   var notes=Object.hasOwn(data.Releases,device.AvailableVersion)?data.Releases[device.AvailableVersion]:[];
   if(!notes.length){card.appendChild(element('p','Release notes for this version aren’t available here yet.','signal-muted'));return;}
   var details=element('details',undefined,'firmware-notes'), list=null;
@@ -212,37 +227,36 @@ function firmwareLinkSelected(){
 }
 function openLinkedTab(){if(firmwareLinkSelected())showTab('firmware');}
 
-var changelog=page.querySelector('#firmwareChangelog');
-var changelogStatus=page.querySelector('#firmwareChangelogStatus');
-var changelogAddress=page.querySelector('#firmwareChangelogAddress');
-function showChangelogAddress(message){
- var address=page.querySelector('#firmwareChangelogUrl');
- address.value=changelog.href;
- changelogAddress.hidden=false;
- changelogStatus.textContent=message;
- address.focus();
- address.select();
-}
-changelog.addEventListener('click',function(event){
- var shell=window.NativeShell;
- if(typeof shell?.openUrl!=='function')return;
- // The native mobile shell presents its own browser without replacing Jellyfin's web view.
- event.preventDefault();
- changelogStatus.textContent='';
- function unavailable(){showChangelogAddress('Copy this link and open it in your browser.');}
- try{
-  Promise.resolve(shell.openUrl(changelog.href,'_blank')).then(function(handled){if(handled===false)unavailable();},unavailable);
- }catch(error){unavailable();}
-});
-page.querySelector('#firmwareCopyChangelog').addEventListener('click',async function(){
- try{
-  await navigator.clipboard.writeText(changelog.href);
-  changelogAddress.hidden=true;
-  changelogStatus.textContent='Link copied.';
- }catch(error){
-  showChangelogAddress('Select and copy this link to open it in your browser.');
+function bindFirmwareLink(link,copy,status,field,address){
+ function showAddress(){
+  address.value=link.href;
+  field.hidden=false;
+  status.textContent='Copy this link and open it in your browser.';
+  address.focus();
+  address.select();
  }
-});
+ link.addEventListener('click',async function(event){
+  var shell=window.NativeShell;
+  if(!shell&&!window.ReactNativeWebView)return;
+  // Never let a mobile web view replace Jellyfin with the external page.
+  event.preventDefault();
+  status.textContent='';
+  field.hidden=true;
+  if(typeof shell?.openUrl!=='function')return showAddress();
+  try{
+   if(await shell.openUrl(link.href,'_blank')===false)showAddress();
+  }catch(error){showAddress();}
+ });
+ copy.addEventListener('click',async function(){
+  try{
+   await navigator.clipboard.writeText(link.href);
+   field.hidden=true;
+   status.textContent='Link copied.';
+  }catch(error){showAddress();}
+ });
+}
+bindFirmwareLink(page.querySelector('#firmwareChangelog'),page.querySelector('#firmwareCopyChangelog'),
+ page.querySelector('#firmwareChangelogStatus'),page.querySelector('#firmwareChangelogAddress'),page.querySelector('#firmwareChangelogUrl'));
 
 page.querySelector('#firmwareRefresh').addEventListener('click',function(){if(pageVisible&&selectedTab==='firmware')loadFirmware();});
 page.addEventListener('pageshow',function(){

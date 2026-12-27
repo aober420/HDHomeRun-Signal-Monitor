@@ -26,10 +26,11 @@ async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices
  assert.equal(nextPoll,null);assert.equal(nodes['#monitorTuners'].hidden,true);
  const firmwareText=text(nodes['#firmwareDevices']).replace(/\s+/g,' ');
  assert.match(firmwareText,/FLEX 4K HDFX-4K · flex\.example Current firmware: 20261204 No update reported/);
- assert.match(firmwareText,/CONNECT HDHR4-2US · connect\.example Current firmware: 20261204 Update available: 20261208 Open tuner update page Patch notes for 20261208/);
+ assert.match(firmwareText,/CONNECT HDHR4-2US · connect\.example Current firmware: 20261204 Update available: 20261208 Open tuner update page Copy link Tuner URL Patch notes for 20261208/);
  assert.match(firmwareText,/Playback fix/);
  const cards=nodes['#firmwareDevices'].children;
- assert.deepEqual(cards.map(card=>card.children.find(child=>child.tagName==='a')?.href),
+ const toolbar=card=>card.children.find(child=>child.className==='firmware-toolbar');
+ assert.deepEqual(cards.map(card=>toolbar(card)?.children.find(child=>child.tagName==='a')?.href),
   [undefined,'http://connect.example/','http://other-flex.example/']);
  nodes['#firmwareRefresh'].listeners.click();await new Promise(setImmediate);
  assert.deepEqual(requests.slice(-2),['SignalMonitor/Firmware','SignalMonitor/Firmware']);
@@ -47,12 +48,43 @@ async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices
  changelog.href='https://www.silicondust.com/support/downloads/firmware-changelog.html';
  let prevented=false,opened;
  const click={preventDefault(){prevented=true;}};
+ const [,connect,flex]=nodes['#firmwareDevices'].children;
+ const [connectLink,connectCopy]=toolbar(connect).children;
+ const [flexLink,flexCopy]=toolbar(flex).children;
+ const address=card=>card.children.find(child=>child.className==='firmware-copy-field');
+ assert.equal(connectLink.target,'_blank');
+ connectLink.listeners.click(click);
+ assert.equal(prevented,false);
  changelog.listeners.click(click);
  assert.equal(prevented,false);
+ window.ReactNativeWebView={};
+ await connectLink.listeners.click(click);
+ assert.equal(prevented,true);
+ assert.equal(address(connect).hidden,false);
+ delete window.ReactNativeWebView;
  window.NativeShell={openUrl(...args){opened=args;}};
+ for(const link of [connectLink,flexLink]){
+  prevented=false;
+  link.listeners.click(click);
+  assert.equal(prevented,true);
+  assert.deepEqual(opened,[link.href,'_blank']);
+ }
+ assert.equal(address(connect).hidden,true);
+ prevented=false;
  changelog.listeners.click(click);
  assert.equal(prevented,true);
  assert.deepEqual(opened,[changelog.href,'_blank']);
+ for(const shell of [{},{openUrl:()=>false},{openUrl:()=>Promise.reject(new Error('Unavailable'))},{openUrl(){throw new Error('Unavailable');}}]){
+  window.NativeShell=shell;
+  prevented=false;
+  address(connect).hidden=true;
+  connectLink.listeners.click(click);await new Promise(setImmediate);
+  assert.equal(prevented,true);
+  assert.equal(address(connect).hidden,false);
+  assert.equal(address(connect).children[0].value,'http://connect.example/');
+  assert.equal(address(connect).children[0].selected,true);
+  assert.equal(address(flex).hidden,true);
+ }
  window.NativeShell.openUrl=()=>false;
  changelog.listeners.click(click);await new Promise(setImmediate);
  assert.equal(nodes['#firmwareChangelogUrl'].value,changelog.href);
@@ -60,10 +92,16 @@ async function poll(tuner,scan){data={UpdatedAt:new Date().toISOString(),Devices
  assert.equal(nodes['#firmwareChangelogAddress'].hidden,false);
  let copied;
  navigator.clipboard={writeText:async url=>{copied=url;}};
+ await connectCopy.listeners.click();
+ assert.equal(copied,'http://connect.example/');
+ assert.equal(address(connect).hidden,true);
  await nodes['#firmwareCopyChangelog'].listeners.click();
  assert.equal(copied,changelog.href);
  assert.equal(nodes['#firmwareChangelogAddress'].hidden,true);
  delete navigator.clipboard;
+ await flexCopy.listeners.click();
+ assert.equal(address(flex).hidden,false);
+ assert.equal(address(flex).children[0].value,'http://other-flex.example/');
  await nodes['#firmwareCopyChangelog'].listeners.click();
  assert.equal(nodes['#firmwareChangelogAddress'].hidden,false);
 
