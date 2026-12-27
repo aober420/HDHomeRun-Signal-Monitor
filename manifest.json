@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "1.0.7.0",
+        "changelog": "## 🐛 Bug Fixes\n\n- **Open tuner update page** now uses the same browser as the firmware changelog on mobile. You can close the browser and return to Jellyfin without restarting the app. Each tuner with an update also has a **Copy link** button for opening its page in another browser.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/aober420/HDHomeRun-Signal-Monitor/releases/download/v1.0.7/HDHomeRunSignalMonitor_1.0.7.0.zip",
+        "checksum": "d04efc54c63698addb5c3987ae007df2",
+        "timestamp": "2026-12-27T19:40:36Z"
+      },
+      {
         "version": "1.0.6.0",
         "changelog": "## 🐛 Bug Fixes\n\n- **Tuner Firmware shortcut:** The profile menu only shows the shortcut and green dot when a tuner reports a firmware update. Administrators can still check at any time from the Firmware tab in Signal Monitor.",
         "targetAbi": "12.2.0.0",
